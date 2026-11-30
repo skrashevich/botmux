@@ -167,9 +167,23 @@ func (r *Router) callLLM(ctx context.Context, cfg *models.LLMConfig, systemPromp
 
 	content := apiResp.Choices[0].Message.Content
 	var result models.LLMRouteResult
-	if err := json.Unmarshal([]byte(content), &result); err != nil {
+	if err := json.Unmarshal([]byte(extractJSONObject(content)), &result); err != nil {
 		return nil, fmt.Errorf("llm-router: failed to parse routing JSON %q: %w", content, err)
 	}
 
 	return &result, nil
+}
+
+// extractJSONObject returns the JSON object inside an LLM reply. Many
+// OpenAI-compatible providers ignore response_format and wrap the answer in a
+// markdown code fence or add a sentence around it, which json.Unmarshal rejects.
+// If no object is found the input is returned unchanged.
+func extractJSONObject(s string) string {
+	s = strings.TrimSpace(s)
+	start := strings.Index(s, "{")
+	end := strings.LastIndex(s, "}")
+	if start < 0 || end < start {
+		return s
+	}
+	return s[start : end+1]
 }
